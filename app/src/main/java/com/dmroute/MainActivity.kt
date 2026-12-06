@@ -3,11 +3,19 @@ package com.dmroute
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
+import com.dmroute.ui.App
+import com.dmroute.ui.DmTheme
+import org.osmdroid.config.Configuration
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Text("Darul Musthofa Route") }
+        Configuration.getInstance().apply {
+            userAgentValue = packageName
+            osmdroidBasePath = cacheDir
+            osmdroidTileCache = File(cacheDir, "tiles")
+        }
+        setContent { DmTheme { App() } }
     }
 }
