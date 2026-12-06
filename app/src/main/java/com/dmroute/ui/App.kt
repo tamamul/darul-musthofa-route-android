@@ -183,33 +183,42 @@ fun ListScreen(vm: MainViewModel, open: (Int) -> Unit) {
     }
 }
 
+
 @SuppressLint("MissingPermission")
 fun getLocation(ctx: Context, cb: (Location?) -> Unit) {
     val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    val fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
-        PackageManager.PERMISSION_GRANTED
-    val p = (if (fine) listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-             else listOf(LocationManager.NETWORK_PROVIDER))
-        .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
-    if (p == null) { cb(null); return }
-    LocationManagerCompat.getCurrentLocation(lm, p, null, ContextCompat.getMainExecutor(ctx)) { cb(it) }
-}
 
-fun routeText(r: RouteInfo): String {
-    val km = r.distance / 1000
-    val d = if (km < 1) "${r.distance.toInt()} m" else "%.1f km".format(km)
-    return "$d · ${(r.duration / 60).toInt().coerceAtLeast(1)} menit"
-}
+    val fine = ContextCompat.checkSelfPermission(
+        ctx,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == PackageManager.PERMISSION_GRANTED
 
-fun openNav(ctx: Context, lat: Double, lng: Double) {
-    val g = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng"))
-        .setPackage("com.google.android.apps.maps")
-    try { ctx.startActivity(g) } catch (e: ActivityNotFoundException) {
-        runCatching {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng")))
-        }
+    val providers = if (fine) {
+        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+    } else {
+        listOf(LocationManager.NETWORK_PROVIDER)
     }
+
+    val provider = providers.firstOrNull {
+        runCatching { lm.isProviderEnabled(it) }.getOrDefault(false)
+    }
+
+    if (provider == null) {
+        cb(null)
+        return
+    }
+
+    LocationManagerCompat.getCurrentLocation(
+        lm,
+        provider,
+        null,
+        ContextCompat.getMainExecutor(ctx),
+        java.util.function.Consumer<Location?> { location ->
+            cb(location)
+        }
+    )
 }
+
 
 @Composable
 fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
