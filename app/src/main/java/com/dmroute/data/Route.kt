@@ -14,7 +14,7 @@ import okhttp3.Request
 data class RouteInfo(val distance: Double, val duration: Double, val points: List<Pair<Double, Double>>)
 
 object RouteSvc {
-    // Server demo publik: cukup untuk uji. Untuk produksi, pasang OSRM sendiri lalu ganti BASE.
+    // Server demo publik: cukup untuk uji. Kalau petugas banyak, pasang OSRM sendiri lalu ganti BASE.
     const val BASE = "https://router.project-osrm.org"
     private val http = OkHttpClient()
     private val json = Json { ignoreUnknownKeys = true }
