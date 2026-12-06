@@ -8,6 +8,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.http.*
+import retrofit2.HttpException
 
 @Serializable data class VillageDto(val id: Int, val name: String, val deleted_at: String? = null)
 @Serializable data class RecipientDto(
@@ -20,10 +21,31 @@ import retrofit2.http.*
     val server_time: String, val villages: List<VillageDto>,
     val recipients: List<RecipientDto>, val visits: List<VisitDto>
 )
+@Serializable data class NameDto(val name: String)
+@Serializable data class PinDto(val new_pin: String)
+@Serializable data class RecipientIn(
+    val village_id: Int, val name: String, val address: String,
+    val latitude: Double, val longitude: Double, val note: String? = null
+)
+
+fun errMsg(e: Throwable): String = when (e) {
+    is HttpException -> Regex("\"error\":\"([^\"]+)\"")
+        .find(e.response()?.errorBody()?.string() ?: "")?.groupValues?.get(1)
+        ?: "Gagal (${e.code()})"
+    else -> "Tidak ada koneksi"
+}
 
 interface Api {
     @GET("sync") suspend fun sync(@Query("since") since: String): SyncDto
     @POST("visits") suspend fun postVisit(@Body v: VisitDto)
+    @GET("auth/check") suspend fun check()
+@POST("villages") suspend fun addVillage(@Body b: NameDto)
+@PUT("villages/{id}") suspend fun editVillage(@Path("id") id: Int, @Body b: NameDto)
+@DELETE("villages/{id}") suspend fun delVillage(@Path("id") id: Int)
+@POST("recipients") suspend fun addRecipient(@Body b: RecipientIn)
+@PUT("recipients/{id}") suspend fun editRecipient(@Path("id") id: Int, @Body b: RecipientIn)
+@DELETE("recipients/{id}") suspend fun delRecipient(@Path("id") id: Int)
+@PUT("settings/pin") suspend fun changePin(@Body b: PinDto)
 }
 
 class Prefs(c: Context) {
@@ -34,12 +56,15 @@ class Prefs(c: Context) {
 
 object Net {
     const val BASE = "https://route.marsa9.com/"
+    @Volatile var pin = ""   // hanya di memori, tidak disimpan
     fun api(p: Prefs): Api {
         val http = OkHttpClient.Builder().addInterceptor { ch ->
-            ch.proceed(ch.request().newBuilder().header("Authorization", "Bearer ${p.token}").build())
+            val b = ch.request().newBuilder().header("Authorization", "Bearer ${p.token}")
+            if (pin.isNotEmpty()) b.header("X-Pin", pin)
+            ch.proceed(b.build())
         }.build()
         return Retrofit.Builder().baseUrl(BASE).client(http)
-            .addConverterFactory(Json { ignoreUnknownKeys = true }
+            .addConverterFactory(Json { ignoreUnknownKeys = true; isLenient = true }
                 .asConverterFactory("application/json".toMediaType()))
             .build().create(Api::class.java)
     }

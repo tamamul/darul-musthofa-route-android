@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.withTransaction
 import java.text.SimpleDateFormat
 import java.util.*
+import org.json.JSONArray
+import org.json.JSONObject
 
 class Repository(c: Context) {
     val prefs = Prefs(c)
@@ -51,4 +53,51 @@ class Repository(c: Context) {
         }
         prefs.since = r.server_time
     }
+        suspend fun checkPin(pin: String): Result<Unit> {
+        Net.pin = pin
+        return runCatching { api.check() }.onFailure { Net.pin = "" }
+    }
+    fun lock() { Net.pin = "" }
+
+    private suspend fun admin(block: suspend () -> Unit): Result<Unit> =
+        runCatching { block() }.onSuccess { sync() }
+
+    suspend fun addVillage(n: String) = admin { api.addVillage(NameDto(n)) }
+    suspend fun editVillage(id: Int, n: String) = admin { api.editVillage(id, NameDto(n)) }
+    suspend fun delVillage(id: Int) = admin { api.delVillage(id) }
+    suspend fun addRecipient(b: RecipientIn) = admin { api.addRecipient(b) }
+    suspend fun editRecipient(id: Int, b: RecipientIn) = admin { api.editRecipient(id, b) }
+    suspend fun delRecipient(id: Int) = admin { api.delRecipient(id) }
+    suspend fun changePin(p: String): Result<Unit> =
+        runCatching { api.changePin(PinDto(p)) }.onSuccess { Net.pin = p }
+
+    suspend fun backupJson(): String = JSONObject().apply {
+        put("villages", JSONArray(dao.allVillages().map { JSONObject().put("id", it.id).put("name", it.name) }))
+        put("recipients", JSONArray(dao.allRecipients().map {
+            JSONObject().put("id", it.id).put("villageId", it.villageId).put("name", it.name)
+                .put("address", it.address).put("lat", it.latitude).put("lng", it.longitude)
+                .put("note", it.note ?: "")
+        }))
+        put("visits", JSONArray(dao.allVisits().map {
+            JSONObject().put("id", it.recipientId).put("done", it.done).put("at", it.visitedAt)
+        }))
+    }.toString()
+
+    private fun JSONArray.objs() = (0 until length()).map { getJSONObject(it) }
+
+    suspend fun restoreJson(s: String) {
+        val o = JSONObject(s)
+        db.withTransaction {
+            dao.upsertVillages(o.getJSONArray("villages").objs().map { VillageEntity(it.getInt("id"), it.getString("name")) })
+            dao.upsertRecipients(o.getJSONArray("recipients").objs().map {
+                RecipientEntity(it.getInt("id"), it.getInt("villageId"), it.getString("name"),
+                    it.getString("address"), it.getDouble("lat"), it.getDouble("lng"),
+                    it.getString("note").ifEmpty { null })
+            })
+            o.getJSONArray("visits").objs().forEach {
+                dao.upsertVisit(VisitEntity(it.getInt("id"), it.getBoolean("done"), it.getString("at"), synced = false))
+            }
+        }
+    }
+    
 }

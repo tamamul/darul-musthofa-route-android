@@ -54,6 +54,9 @@ interface AppDao {
     @Upsert suspend fun upsertVisit(v: VisitEntity)
     @Query("DELETE FROM villages WHERE id IN (:ids)") suspend fun delVillages(ids: List<Int>)
     @Query("DELETE FROM recipients WHERE id IN (:ids)") suspend fun delRecipients(ids: List<Int>)
+    @Query("SELECT * FROM villages") suspend fun allVillages(): List<VillageEntity>
+@Query("SELECT * FROM recipients") suspend fun allRecipients(): List<RecipientEntity>
+@Query("SELECT * FROM visits") suspend fun allVisits(): List<VisitEntity>
 }
 
 @Database(entities = [VillageEntity::class, RecipientEntity::class, VisitEntity::class], version = 1)
