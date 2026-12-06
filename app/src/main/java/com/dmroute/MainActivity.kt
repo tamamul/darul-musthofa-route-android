@@ -19,6 +19,13 @@ class MainActivity : ComponentActivity() {
             osmdroidBasePath = cacheDir
             osmdroidTileCache = File(cacheDir, "tiles")
         }
+
+WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+    "sync", ExistingPeriodicWorkPolicy.KEEP,
+    PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        .build())
+
         setContent { DmTheme { App() } }
     }
 }
