@@ -34,6 +34,9 @@ jobs:
       - name: Build Release APK
         run: gradle :app:clean :app:assembleRelease
 
+      - name: Prepare Release Directory
+        run: mkdir -p release
+
       - name: Sign APK
         env:
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -41,7 +44,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+
+          if [ -z "$APK" ]; then
+            echo "APK tidak ditemukan!"
+            exit 1
+          fi
+
           BUILD_TOOLS=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
             --ks release.jks \
             --ks-key-alias "$KEY_ALIAS" \
