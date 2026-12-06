@@ -49,22 +49,26 @@ interface AppDao {
     @Query("SELECT * FROM visits WHERE recipientId=:id") suspend fun visit(id: Int): VisitEntity?
     @Query("SELECT * FROM visits WHERE synced=0") suspend fun unsynced(): List<VisitEntity>
 
+    @Query("SELECT * FROM villages") suspend fun allVillages(): List<VillageEntity>
+    @Query("SELECT * FROM recipients") suspend fun allRecipients(): List<RecipientEntity>
+    @Query("SELECT * FROM visits") suspend fun allVisits(): List<VisitEntity>
+
     @Upsert suspend fun upsertVillages(l: List<VillageEntity>)
     @Upsert suspend fun upsertRecipients(l: List<RecipientEntity>)
     @Upsert suspend fun upsertVisit(v: VisitEntity)
     @Query("DELETE FROM villages WHERE id IN (:ids)") suspend fun delVillages(ids: List<Int>)
     @Query("DELETE FROM recipients WHERE id IN (:ids)") suspend fun delRecipients(ids: List<Int>)
-    @Query("SELECT * FROM villages") suspend fun allVillages(): List<VillageEntity>
-@Query("SELECT * FROM recipients") suspend fun allRecipients(): List<RecipientEntity>
-@Query("SELECT * FROM visits") suspend fun allVisits(): List<VisitEntity>
 }
 
-@Database(entities = [VillageEntity::class, RecipientEntity::class, VisitEntity::class], version = 1)
+@Database(
+    entities = [VillageEntity::class, RecipientEntity::class, VisitEntity::class],
+    version = 1, exportSchema = false
+)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): AppDao
     companion object {
         @Volatile private var i: AppDb? = null
-        fun get(c: Context) = i ?: synchronized(this) {
+        fun get(c: Context): AppDb = i ?: synchronized(this) {
             Room.databaseBuilder(c.applicationContext, AppDb::class.java, "dmroute.db")
                 .build().also { i = it }
         }
