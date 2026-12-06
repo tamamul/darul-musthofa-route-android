@@ -37,6 +37,19 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import com.dmroute.data.RouteInfo
+import com.dmroute.data.RouteSvc
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.views.overlay.Polyline
 
 @Composable
 fun App(vm: MainViewModel = viewModel()) {
@@ -63,13 +76,17 @@ fun App(vm: MainViewModel = viewModel()) {
             composable("detail/{id}") {
                 DetailScreen(vm, it.arguments!!.getString("id")!!.toInt()) { nav.popBackStack() }
             }
-            composable("setting") { SettingScreen(vm) }
+            composable("setting") {
+    SettingScreen(vm) { nav.navigate("home") { popUpTo("home"); launchSingleTop = true } }
+}
         }
     }
 }
 
 @Composable
 fun HomeScreen(vm: MainViewModel, go: () -> Unit) {
+	val hasToken by vm.hasToken.collectAsState()
+	val msg by vm.syncMsg.collectAsState()
     val total by vm.total.collectAsState()
     val desa by vm.villageCount.collectAsState()
     val q by vm.query.collectAsState()
@@ -97,6 +114,10 @@ fun HomeScreen(vm: MainViewModel, go: () -> Unit) {
             Stat("Total Tujuan", total, Modifier.weight(1f))
             Stat("Desa", desa, Modifier.weight(1f))
         }
+        
+        if (!hasToken) ActivateCard(vm)
+else TextButton({ vm.sync() }) { Text("Sinkronkan sekarang") }
+if (msg.isNotEmpty()) Text(msg, fontSize = 14.sp)
     }
 }
 
@@ -152,15 +173,47 @@ fun ListScreen(vm: MainViewModel, open: (Int) -> Unit) {
     }
 }
 
+@SuppressLint("MissingPermission")
+fun getLocation(ctx: Context, cb: (Location?) -> Unit) {
+    val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    val fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    val p = (if (fine) listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+             else listOf(LocationManager.NETWORK_PROVIDER))
+        .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+    if (p == null) { cb(null); return }
+    LocationManagerCompat.getCurrentLocation(lm, p, null, ContextCompat.getMainExecutor(ctx)) { cb(it) }
+}
+
+fun routeText(r: RouteInfo): String {
+    val km = r.distance / 1000
+    val d = if (km < 1) "${r.distance.toInt()} m" else "%.1f km".format(km)
+    return "$d · ${(r.duration / 60).toInt().coerceAtLeast(1)} menit"
+}
+
 @Composable
 fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
     val r by remember(id) { vm.recipient(id) }.collectAsState(null)
     val villages by vm.villages.collectAsState()
     val ctx = LocalContext.current
+    var me by remember { mutableStateOf<Location?>(null) }
+    var route by remember { mutableStateOf<RouteInfo?>(null) }
+    val perms = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        if (res.values.any { it }) getLocation(ctx) { me = it }
+    }
+    LaunchedEffect(Unit) {
+        if (perms.any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED })
+            getLocation(ctx) { me = it }
+        else ask.launch(perms)
+    }
     val x = r ?: return
+    LaunchedEffect(me, x.latitude, x.longitude) {
+        route = me?.let { RouteSvc.fetch(it.latitude, it.longitude, x.latitude, x.longitude) }
+    }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            MapBox(x.latitude, x.longitude, Modifier.fillMaxSize())
+            MapBox(x.latitude, x.longitude, me, route, Modifier.fillMaxSize())
             FilledIconButton(back, Modifier.padding(12.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,6 +222,7 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
                 color = Gold, fontWeight = FontWeight.SemiBold)
             Text(x.address, fontSize = 16.sp)
             x.note?.takeIf { it.isNotBlank() }?.let { Text("Catatan: $it", fontSize = 14.sp) }
+            route?.let { Text(routeText(it), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Green) }
             Button(
                 { openNav(ctx, x.latitude, x.longitude) },
                 Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp),
@@ -181,43 +235,36 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
     }
 }
 
-fun openNav(ctx: Context, lat: Double, lng: Double) {
-    val g = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng"))
-        .setPackage("com.google.android.apps.maps")
-    try { ctx.startActivity(g) } catch (e: ActivityNotFoundException) {
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng"))) }
-    }
-}
-
 @Composable
-fun MapBox(lat: Double, lng: Double, modifier: Modifier) {
+fun MapBox(lat: Double, lng: Double, me: Location?, route: RouteInfo?, modifier: Modifier) {
     val ctx = LocalContext.current
     val map = remember {
         MapView(ctx).apply { setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK) }
     }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
     AndroidView({ map }, modifier) { m ->
-        val p = GeoPoint(lat, lng)
-        m.controller.setZoom(17.0); m.controller.setCenter(p)
+        val dest = GeoPoint(lat, lng)
         m.overlays.clear()
-        m.overlays.add(Marker(m).apply { position = p; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM) })
-        m.invalidate()
-    }
-}
-
-@Composable
-fun SettingScreen(vm: MainViewModel) {
-    var token by remember { mutableStateOf(vm.repo.prefs.token) }
-    val msg by vm.syncMsg.collectAsState()
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Setting", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Green)
-        OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(),
-            label = { Text("Token perangkat") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation())
-        Button({ vm.saveToken(token); vm.sync() }, Modifier.fillMaxWidth().height(56.dp)) {
-            Text("Simpan & Sinkronkan")
+        route?.let { rt ->
+            m.overlays.add(Polyline().apply {
+                setPoints(rt.points.map { GeoPoint(it.first, it.second) })
+                outlinePaint.color = 0xFF1B4D3E.toInt(); outlinePaint.strokeWidth = 12f
+            })
         }
-        if (msg.isNotEmpty()) Text(msg)
-        Text("Proteksi PIN dan kelola data ditambahkan di Tahap 4.", color = Color.Gray)
+        m.overlays.add(Marker(m).apply {
+            position = dest; title = "Tujuan"; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+        })
+        me?.let { l ->
+            m.overlays.add(Marker(m).apply {
+                position = GeoPoint(l.latitude, l.longitude); title = "Posisi Anda"
+                icon = ContextCompat.getDrawable(ctx, android.R.drawable.ic_menu_mylocation)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            })
+        }
+        if (route != null && route.points.size > 1) {
+            val box = BoundingBox.fromGeoPoints(route.points.map { GeoPoint(it.first, it.second) })
+            m.post { m.zoomToBoundingBox(box, false, 120) }
+        } else { m.controller.setZoom(17.0); m.controller.setCenter(dest) }
+        m.invalidate()
     }
 }
