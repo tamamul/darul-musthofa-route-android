@@ -25,7 +25,7 @@ data class RecipientRow(
 )
 
 @Dao
-interface Dao {
+interface AppDao {
     @Query("SELECT * FROM villages ORDER BY name")
     fun villages(): Flow<List<VillageEntity>>
 
@@ -58,7 +58,7 @@ interface Dao {
 
 @Database(entities = [VillageEntity::class, RecipientEntity::class, VisitEntity::class], version = 1)
 abstract class AppDb : RoomDatabase() {
-    abstract fun dao(): Dao
+    abstract fun dao(): AppDao
     companion object {
         @Volatile private var i: AppDb? = null
         fun get(c: Context) = i ?: synchronized(this) {
