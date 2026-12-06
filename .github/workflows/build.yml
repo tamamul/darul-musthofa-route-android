@@ -25,13 +25,16 @@ jobs:
         with:
           gradle-version: 8.10.2
 
-      - name: Build APK
-        run: gradle :app:assembleDebug
+      - name: Build Release APK
+        run: gradle :app:clean :app:assembleRelease
 
       - name: Rename APK
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/debug/*.apk release/DMRoute.apk
+          cp app/build/outputs/apk/release/*.apk release/DMRoute.apk
+
+      - name: Show APK Size
+        run: ls -lh release/DMRoute.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -41,6 +44,6 @@ jobs:
           body: |
             Darul Musthofa Route Android
 
-            Automated APK release from GitHub Actions.
+            Optimized Release APK.
           files: release/DMRoute.apk
           make_latest: true
