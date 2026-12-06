@@ -189,8 +189,7 @@ fun getLocation(ctx: Context, cb: (Location?) -> Unit) {
     val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
     val fine = ContextCompat.checkSelfPermission(
-        ctx,
-        Manifest.permission.ACCESS_FINE_LOCATION
+        ctx, Manifest.permission.ACCESS_FINE_LOCATION
     ) == PackageManager.PERMISSION_GRANTED
 
     val providers = if (fine) {
@@ -208,17 +207,52 @@ fun getLocation(ctx: Context, cb: (Location?) -> Unit) {
         return
     }
 
-    LocationManagerCompat.getCurrentLocation(
-        lm,
-        provider,
-        null,
-        ContextCompat.getMainExecutor(ctx),
-        java.util.function.Consumer<Location?> { location ->
-            cb(location)
-        }
-    )
+    try {
+        lm.requestSingleUpdate(
+            provider,
+            object : android.location.LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    cb(location)
+                }
+            },
+            android.os.Looper.getMainLooper()
+        )
+    } catch (e: SecurityException) {
+        cb(null)
+    }
 }
 
+fun routeText(route: RouteInfo): String {
+    val distance = if (route.distance >= 1000) {
+        String.format("%.1f km", route.distance / 1000)
+    } else {
+        "${route.distance.toInt()} meter"
+    }
+
+    val minutes = (route.duration / 60).toInt()
+    val duration = if (minutes >= 60) {
+        "${minutes / 60} jam ${minutes % 60} menit"
+    } else {
+        "$minutes menit"
+    }
+
+    return "Jarak $distance • Waktu $duration"
+}
+
+fun openNav(ctx: Context, lat: Double, lng: Double) {
+    val navigation = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("google.navigation:q=$lat,$lng")
+    ).setPackage("com.google.android.apps.maps")
+
+    try {
+        ctx.startActivity(navigation)
+    } catch (e: ActivityNotFoundException) {
+        ctx.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng"))
+        )
+    }
+}
 
 @Composable
 fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
