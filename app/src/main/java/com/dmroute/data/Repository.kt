@@ -2,16 +2,16 @@ package com.dmroute.data
 
 import android.content.Context
 import androidx.room.withTransaction
-import java.text.SimpleDateFormat
-import java.util.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.*
 
 class Repository(c: Context) {
     val prefs = Prefs(c)
     private val db = AppDb.get(c)
     private val dao = db.dao()
-    private val api get() = Net.api(prefs)
+    private val api = Net.api(prefs)
 
     fun villages() = dao.villages()
     fun recipients(vid: Int, q: String) = dao.recipients(vid, q)
@@ -36,7 +36,7 @@ class Repository(c: Context) {
     }
 
     suspend fun sync(): Result<Unit> = runCatching {
-        pushVisits()
+        runCatching { pushVisits() }
         val r = api.sync(prefs.since)
         db.withTransaction {
             dao.upsertVillages(r.villages.filter { it.deleted_at == null }.map { VillageEntity(it.id, it.name) })
@@ -53,7 +53,9 @@ class Repository(c: Context) {
         }
         prefs.since = r.server_time
     }
-        suspend fun checkPin(pin: String): Result<Unit> {
+
+    // ---- Admin (token admin + PIN dipakai otomatis saat Net.pin terisi) ----
+    suspend fun checkPin(pin: String): Result<Unit> {
         Net.pin = pin
         return runCatching { api.check() }.onFailure { Net.pin = "" }
     }
@@ -71,6 +73,7 @@ class Repository(c: Context) {
     suspend fun changePin(p: String): Result<Unit> =
         runCatching { api.changePin(PinDto(p)) }.onSuccess { Net.pin = p }
 
+    // ---- Backup & pulihkan ----
     suspend fun backupJson(): String = JSONObject().apply {
         put("villages", JSONArray(dao.allVillages().map { JSONObject().put("id", it.id).put("name", it.name) }))
         put("recipients", JSONArray(dao.allRecipients().map {
@@ -88,16 +91,19 @@ class Repository(c: Context) {
     suspend fun restoreJson(s: String) {
         val o = JSONObject(s)
         db.withTransaction {
-            dao.upsertVillages(o.getJSONArray("villages").objs().map { VillageEntity(it.getInt("id"), it.getString("name")) })
+            dao.upsertVillages(o.getJSONArray("villages").objs().map {
+                VillageEntity(it.getInt("id"), it.getString("name"))
+            })
             dao.upsertRecipients(o.getJSONArray("recipients").objs().map {
-                RecipientEntity(it.getInt("id"), it.getInt("villageId"), it.getString("name"),
+                RecipientEntity(
+                    it.getInt("id"), it.getInt("villageId"), it.getString("name"),
                     it.getString("address"), it.getDouble("lat"), it.getDouble("lng"),
-                    it.getString("note").ifEmpty { null })
+                    it.getString("note").ifEmpty { null }
+                )
             })
             o.getJSONArray("visits").objs().forEach {
                 dao.upsertVisit(VisitEntity(it.getInt("id"), it.getBoolean("done"), it.getString("at"), synced = false))
             }
         }
     }
-    
 }
