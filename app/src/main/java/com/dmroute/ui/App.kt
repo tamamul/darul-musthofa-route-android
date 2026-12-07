@@ -99,38 +99,112 @@ fun App(vm: MainViewModel = viewModel()) {
 @Composable
 fun HomeScreen(vm: MainViewModel, go: () -> Unit) {
     val total by vm.total.collectAsState()
+    val done by vm.done.collectAsState()
     val desa by vm.villageCount.collectAsState()
     val q by vm.query.collectAsState()
     val msg by vm.syncMsg.collectAsState()
+
+    val remaining = (total - done).coerceAtLeast(0)
+    val progress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(52.dp).background(Green, CircleShape), contentAlignment = Alignment.Center) {
-                Text("DM", color = Gold, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.dmroute.R.drawable.logo),
+                contentDescription = "Logo Darul Musthofa",
+                modifier = Modifier.size(62.dp),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+            )
             Column {
-                Text("Darul Musthofa", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Green)
-                Text("Route", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Gold)
+                Text("DARUL MUSTHOFA", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Green)
+                Text("ROUTE · SISTEM KUNJUNGAN", fontSize = 12.sp, color = Gold, fontWeight = FontWeight.SemiBold)
+                Text("$desa desa terdaftar", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        OutlinedTextField(
-            q, { vm.query.value = it }, Modifier.fillMaxWidth(),
-            placeholder = { Text("Cari nama atau alamat") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { go() }))
-        Button(
-            go, Modifier.fillMaxWidth().height(72.dp), shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF1A1A1A))
-        ) { Text("MULAI MENGANTAR", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Stat("Total Tujuan", total, Modifier.weight(1f))
-            Stat("Desa", desa, Modifier.weight(1f))
+
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Progres Kunjungan", fontWeight = FontWeight.SemiBold, color = Green)
+                    Spacer(Modifier.weight(1f))
+                    Text("${(progress * 100).toInt()}%", fontWeight = FontWeight.Bold, color = Green)
+                }
+                Box(
+                    Modifier.fillMaxWidth().height(10.dp)
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(progress).height(10.dp)
+                            .background(Green, RoundedCornerShape(20.dp))
+                    )
+                }
+                Text("$done dari $total tujuan telah dikunjungi", fontSize = 13.sp, color = Green)
+            }
         }
-        TextButton({ vm.sync() }) { Text("Sinkronkan") }
-        if (msg.isNotEmpty()) Text(msg, fontSize = 14.sp)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DashboardStat("Total", total, Modifier.weight(1f))
+            DashboardStat("Selesai", done, Modifier.weight(1f))
+            DashboardStat("Belum", remaining, Modifier.weight(1f))
+        }
+
+        OutlinedTextField(
+            q,
+            { vm.query.value = it },
+            Modifier.fillMaxWidth(),
+            placeholder = { Text("Cari nama atau alamat") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { go() })
+        )
+
+        Button(
+            go,
+            Modifier.fillMaxWidth().height(64.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Gold,
+                contentColor = Color(0xFF1A1A1A)
+            )
+        ) {
+            Text("MULAI MENGANTAR", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { vm.sync() }) {
+                Text("Sinkronkan")
+            }
+            Spacer(Modifier.weight(1f))
+            if (msg.isNotEmpty()) {
+                Text(msg, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun DashboardStat(label: String, n: Int, modifier: Modifier) {
+    Card(
+        modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("$n", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Green)
+            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

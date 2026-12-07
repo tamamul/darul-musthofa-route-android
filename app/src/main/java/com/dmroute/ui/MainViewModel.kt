@@ -30,6 +30,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { (v, q) -> repo.recipients(v, q) }.state(emptyList())
 
     val total = repo.totalRecipients().state(0)
+    val done = repo.totalDone().state(0)
     val villageCount = repo.totalVillages().state(0)
 
     fun recipient(id: Int) = repo.recipient(id)
