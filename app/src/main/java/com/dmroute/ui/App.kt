@@ -313,8 +313,8 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val panelMaxHeight = maxHeight * 0.48f
 
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
                 MapBox(
                     x.latitude, x.longitude, me, rt, failed, sat, cmd,
                     Modifier.fillMaxSize()
@@ -336,21 +336,22 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = panelMaxHeight),
-                color = Color.White,
-                shadowElevation = 8.dp,
-                border = BorderStroke(1.dp, Color(0xFFE0E0E0))
+                    .heightIn(max = panelMaxHeight)
+                    .align(Alignment.BottomCenter),
+                color = Color.White.copy(alpha = 0.84f),
+                shadowElevation = 5.dp,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f))
             ) {
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         x.name,
-                        fontSize = 21.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = Green,
                         maxLines = 2
@@ -377,7 +378,7 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
                         ) {
                             Text(
                                 "Patokan: $it",
-                                Modifier.fillMaxWidth().padding(10.dp),
+                                Modifier.fillMaxWidth().padding(7.dp),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -397,7 +398,7 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
                     ) {
                         Button(
                             { openNav(ctx, x.latitude, x.longitude) },
-                            Modifier.weight(1f).height(52.dp),
+                            Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Gold,
@@ -410,7 +411,7 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
 
                         OutlinedButton(
                             { vm.setVisited(x.id, !x.done) },
-                            Modifier.weight(1f).height(52.dp),
+                            Modifier.weight(1f).height(44.dp),
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(8.dp)
                         ) {
