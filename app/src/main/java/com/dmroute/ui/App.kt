@@ -310,102 +310,118 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
         failed -> "Rute jalan belum tersedia. Garis putus-putus = arah lurus ke tujuan."
         else -> "Menghitung rute…"
     }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(0.58f)) {
-            MapBox(x.latitude, x.longitude, me, rt, failed, sat, cmd, Modifier.fillMaxSize())
-            FilledIconButton(back, Modifier.padding(12.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
-            }
-            Column(
-                Modifier.align(Alignment.TopEnd).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.End
-            ) {
-                MapBtn(if (sat) "Peta" else "Satelit") { sat = !sat }
-                MapBtn("Lihat Rute") { cmd = MapCmd(cmd.id + 1, false) }
-                MapBtn("Zoom Tujuan") { cmd = MapCmd(cmd.id + 1, true) }
-            }
-        }
-        Column(
-            Modifier
-                .weight(0.42f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Text(
-                x.name,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-                color = Green,
-                maxLines = 2
-            )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val panelMaxHeight = maxHeight * 0.48f
 
-            Text(
-                villages.firstOrNull { it.id == x.villageId }?.name ?: "",
-                fontSize = 14.sp,
-                color = Gold,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                x.address,
-                fontSize = 14.sp,
-                color = Color(0xFF333333)
-            )
-
-            x.note?.takeIf { it.isNotBlank() }?.let {
-                Surface(
-                    color = Color(0xFFFFF8E1),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE6C85A))
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                MapBox(
+                    x.latitude, x.longitude, me, rt, failed, sat, cmd,
+                    Modifier.fillMaxSize()
+                )
+                FilledIconButton(back, Modifier.padding(12.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
+                }
+                Column(
+                    Modifier.align(Alignment.TopEnd).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.End
                 ) {
-                    Text(
-                        "Patokan: $it",
-                        Modifier.fillMaxWidth().padding(10.dp),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    MapBtn(if (sat) "Peta" else "Satelit") { sat = !sat }
+                    MapBtn("Lihat Rute") { cmd = MapCmd(cmd.id + 1, false) }
+                    MapBtn("Zoom Tujuan") { cmd = MapCmd(cmd.id + 1, true) }
                 }
             }
 
-            Text(
-                status,
-                fontSize = 15.sp,
-                fontWeight = if (rt != null) FontWeight.Bold else FontWeight.Normal,
-                color = if (rt != null) Green else Color.Gray
-            )
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = panelMaxHeight),
+                color = Color.White,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, Color(0xFFE0E0E0))
             ) {
-                Button(
-                    { openNav(ctx, x.latitude, x.longitude) },
-                    Modifier.weight(1f).height(54.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Gold,
-                        contentColor = Color(0xFF1A1A1A)
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    Text("NAVIGASI", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                    { vm.setVisited(x.id, !x.done) },
-                    Modifier.weight(1f).height(54.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        if (x.done) "Batalkan Tanda" else "Tandai Sudah Dikunjungi",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        x.name,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Green,
                         maxLines = 2
                     )
+
+                    Text(
+                        villages.firstOrNull { it.id == x.villageId }?.name ?: "",
+                        fontSize = 14.sp,
+                        color = Gold,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        x.address,
+                        fontSize = 14.sp,
+                        color = Color(0xFF333333)
+                    )
+
+                    x.note?.takeIf { it.isNotBlank() }?.let {
+                        Surface(
+                            color = Color(0xFFFFF8E1),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFFE6C85A))
+                        ) {
+                            Text(
+                                "Patokan: $it",
+                                Modifier.fillMaxWidth().padding(10.dp),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Text(
+                        status,
+                        fontSize = 14.sp,
+                        fontWeight = if (rt != null) FontWeight.Bold else FontWeight.Normal,
+                        color = if (rt != null) Green else Color.Gray
+                    )
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            { openNav(ctx, x.latitude, x.longitude) },
+                            Modifier.weight(1f).height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Gold,
+                                contentColor = Color(0xFF1A1A1A)
+                            ),
+                            contentPadding = PaddingValues(8.dp)
+                        ) {
+                            Text("NAVIGASI", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        OutlinedButton(
+                            { vm.setVisited(x.id, !x.done) },
+                            Modifier.weight(1f).height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(8.dp)
+                        ) {
+                            Text(
+                                if (x.done) "Batalkan Tanda" else "Tandai Sudah Dikunjungi",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2
+                            )
+                        }
+                    }
                 }
             }
         }
