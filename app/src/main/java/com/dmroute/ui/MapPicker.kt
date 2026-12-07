@@ -31,6 +31,7 @@ fun MapPickerDialog(
     var picked by remember {
         mutableStateOf(if (initLat != null && initLng != null) GeoPoint(initLat, initLng) else null)
     }
+    var sat by remember { mutableStateOf(false) }
     val map = remember {
         MapView(ctx).apply {
             setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK)
@@ -39,6 +40,8 @@ fun MapPickerDialog(
                 ?: GeoPoint(-7.6682, 109.6525)   // awal peta (Kebumen); ganti bila perlu
             controller.setZoom(if (picked != null) 18.0 else 15.0)
             controller.setCenter(start)
+            isTilesScaledToDpi = true
+maxZoomLevel = 20.0
         }
     }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
@@ -57,6 +60,7 @@ fun MapPickerDialog(
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     AndroidView({ map }, Modifier.fillMaxSize()) { m ->
+                    	m.applyStyle(sat)
                         m.overlays.clear()
                         m.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
                             override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
@@ -85,6 +89,9 @@ fun MapPickerDialog(
                                                 Manifest.permission.ACCESS_COARSE_LOCATION))
                     }, Modifier.fillMaxWidth()) { Text("Ke Lokasi Saya") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    	OutlinedButton({ sat = !sat }, Modifier.fillMaxWidth()) {
+    Text(if (sat) "Tampilan Peta" else "Tampilan Satelit")
+}
                         OutlinedButton(onDismiss, Modifier.weight(1f)) { Text("Batal") }
                         Button({ picked?.let { onPick(it.latitude, it.longitude) } },
                             Modifier.weight(1f), enabled = picked != null) { Text("Pilih Titik Ini") }
