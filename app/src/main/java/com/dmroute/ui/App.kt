@@ -331,29 +331,82 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
                 .weight(0.42f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text(x.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Green)
-            Text(villages.firstOrNull { it.id == x.villageId }?.name ?: "",
-                color = Gold, fontWeight = FontWeight.SemiBold)
-            Text(x.address, fontSize = 16.sp)
+            Text(
+                x.name,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                color = Green,
+                maxLines = 2
+            )
+
+            Text(
+                villages.firstOrNull { it.id == x.villageId }?.name ?: "",
+                fontSize = 14.sp,
+                color = Gold,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                x.address,
+                fontSize = 14.sp,
+                color = Color(0xFF333333)
+            )
+
             x.note?.takeIf { it.isNotBlank() }?.let {
-                Surface(color = Color(0xFFFFF6D6), shape = RoundedCornerShape(10.dp)) {
-                    Text("Patokan: $it", Modifier.padding(10.dp).fillMaxWidth(),
-                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Surface(
+                    color = Color(0xFFFFF8E1),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE6C85A))
+                ) {
+                    Text(
+                        "Patokan: $it",
+                        Modifier.fillMaxWidth().padding(10.dp),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
-            Text(status, fontSize = if (rt != null) 18.sp else 14.sp,
+
+            Text(
+                status,
+                fontSize = 15.sp,
                 fontWeight = if (rt != null) FontWeight.Bold else FontWeight.Normal,
-                color = if (rt != null) Green else Color.Gray)
-            Button(
-                { openNav(ctx, x.latitude, x.longitude) },
-                Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF1A1A1A))
-            ) { Text("NAVIGASI", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
-            OutlinedButton({ vm.setVisited(x.id, !x.done) }, Modifier.fillMaxWidth().height(52.dp)) {
-                Text(if (x.done) "Batalkan Tanda" else "Tandai Sudah Dikunjungi")
+                color = if (rt != null) Green else Color.Gray
+            )
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    { openNav(ctx, x.latitude, x.longitude) },
+                    Modifier.weight(1f).height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Gold,
+                        contentColor = Color(0xFF1A1A1A)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Text("NAVIGASI", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    { vm.setVisited(x.id, !x.done) },
+                    Modifier.weight(1f).height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        if (x.done) "Batalkan Tanda" else "Tandai Sudah Dikunjungi",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2
+                    )
+                }
             }
         }
     }
