@@ -57,6 +57,8 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
+import android.graphics.DashPathEffect
+import java.util.Locale
 
 @Composable
 fun App(vm: MainViewModel = viewModel()) {
@@ -259,28 +261,30 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
     val r by remember(id) { vm.recipient(id) }.collectAsState(null)
     val villages by vm.villages.collectAsState()
     val ctx = LocalContext.current
-    var me by remember { mutableStateOf<Location?>(null) }
+    val me by rememberLiveLocation(ctx)
     var route by remember { mutableStateOf<RouteInfo?>(null) }
-    val perms = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        if (res.values.any { it }) getLocation(ctx) { me = it }
-    }
-    LaunchedEffect(Unit) {
-        if (perms.any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED })
-            getLocation(ctx) { me = it }
-        else ask.launch(perms)
-    }
+    var failed by remember { mutableStateOf(false) }
     val lat = r?.latitude
     val lng = r?.longitude
-    LaunchedEffect(me, lat, lng) {
+    val key = me?.let { String.format(Locale.US, "%.3f,%.3f", it.latitude, it.longitude) }
+    LaunchedEffect(key, lat, lng) {
         val m = me
-        route = if (m != null && lat != null && lng != null)
-            RouteSvc.fetch(m.latitude, m.longitude, lat, lng) else null
+        if (m != null && lat != null && lng != null) {
+            val res = RouteSvc.fetch(m.latitude, m.longitude, lat, lng)
+            if (res != null) { route = res; failed = false } else failed = true
+        }
     }
     val x = r ?: return
+    val rt = route
+    val status = when {
+        rt != null -> routeText(rt)
+        me == null -> "Mencari lokasi Anda…"
+        failed -> "Rute jalan belum tersedia. Garis putus-putus = arah lurus ke tujuan."
+        else -> "Menghitung rute…"
+    }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            MapBox(x.latitude, x.longitude, me, route, Modifier.fillMaxSize())
+            MapBox(x.latitude, x.longitude, me, rt, failed, Modifier.fillMaxSize())
             FilledIconButton(back, Modifier.padding(12.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
             }
@@ -291,7 +295,9 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
                 color = Gold, fontWeight = FontWeight.SemiBold)
             Text(x.address, fontSize = 16.sp)
             x.note?.takeIf { it.isNotBlank() }?.let { Text("Catatan: $it", fontSize = 14.sp) }
-            route?.let { Text(routeText(it), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Green) }
+            Text(status, fontSize = if (rt != null) 18.sp else 14.sp,
+                fontWeight = if (rt != null) FontWeight.Bold else FontWeight.Normal,
+                color = if (rt != null) Green else Color.Gray)
             Button(
                 { openNav(ctx, x.latitude, x.longitude) },
                 Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(16.dp),
@@ -305,38 +311,54 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
 }
 
 @Composable
-fun MapBox(lat: Double, lng: Double, me: Location?, route: RouteInfo?, modifier: Modifier) {
+fun MapBox(
+    lat: Double, lng: Double, me: Location?, route: RouteInfo?,
+    straight: Boolean, modifier: Modifier
+) {
     val ctx = LocalContext.current
     val map = remember {
         MapView(ctx).apply { setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK) }
     }
+    val fitted = remember { arrayOf("") }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
     AndroidView({ map }, modifier) { m ->
         val dest = GeoPoint(lat, lng)
+        val mine = me?.let { GeoPoint(it.latitude, it.longitude) }
         m.overlays.clear()
-        route?.let { rt ->
+        if (route != null) {
             m.overlays.add(Polyline().apply {
-                setPoints(rt.points.map { GeoPoint(it.first, it.second) })
+                setPoints(route.points.map { GeoPoint(it.first, it.second) })
                 outlinePaint.color = 0xFF1B4D3E.toInt()
-                outlinePaint.strokeWidth = 12f
+                outlinePaint.strokeWidth = 14f
+            })
+        } else if (mine != null && straight) {
+            m.overlays.add(Polyline().apply {
+                setPoints(listOf(mine, dest))
+                outlinePaint.color = 0xFF1B4D3E.toInt()
+                outlinePaint.strokeWidth = 10f
+                outlinePaint.pathEffect = DashPathEffect(floatArrayOf(28f, 18f), 0f)
             })
         }
         m.overlays.add(Marker(m).apply {
             position = dest; title = "Tujuan"
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         })
-        me?.let { l ->
+        mine?.let { p ->
             m.overlays.add(Marker(m).apply {
-                position = GeoPoint(l.latitude, l.longitude); title = "Posisi Anda"
+                position = p; title = "Posisi Anda"
                 icon = ContextCompat.getDrawable(ctx, android.R.drawable.ic_menu_mylocation)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             })
         }
-        if (route != null && route.points.size > 1) {
-            val box = BoundingBox.fromGeoPoints(route.points.map { GeoPoint(it.first, it.second) })
-            m.post { m.zoomToBoundingBox(box, false, 120) }
-        } else {
-            m.controller.setZoom(17.0); m.controller.setCenter(dest)
+        // atur zoom hanya saat rute/posisi pertama kali muncul, supaya tidak melawan geseran jari
+        val fk = "${route != null}-${mine != null}"
+        if (fitted[0] != fk) {
+            fitted[0] = fk
+            val pts = route?.points?.map { GeoPoint(it.first, it.second) } ?: listOfNotNull(mine, dest)
+            if (pts.size > 1) {
+                val box = BoundingBox.fromGeoPoints(pts)
+                m.post { m.zoomToBoundingBox(box, false, 120) }
+            } else { m.controller.setZoom(17.0); m.controller.setCenter(dest) }
         }
         m.invalidate()
     }
