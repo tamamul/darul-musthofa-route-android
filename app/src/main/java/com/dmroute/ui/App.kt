@@ -8,6 +8,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -365,6 +369,8 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
     var route by remember { mutableStateOf<RouteInfo?>(null) }
     var failed by remember { mutableStateOf(false) }
     var sat by remember { mutableStateOf(false) }
+    var compassEnabled by remember { mutableStateOf(false) }
+    val heading by rememberCompassHeading(compassEnabled)
     var cmd by remember { mutableStateOf(MapCmd(0, false)) }
     val lat = r?.latitude
     val lng = r?.longitude
@@ -391,7 +397,7 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
             Box(Modifier.fillMaxSize()) {
                 MapBox(
                     x.latitude, x.longitude, me, rt, failed, sat, cmd,
-                    Modifier.fillMaxSize()
+                    compassEnabled, heading, Modifier.fillMaxSize()
                 )
                 FilledIconButton(back, Modifier.padding(12.dp)) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
@@ -404,6 +410,14 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
                     MapBtn(if (sat) "Peta" else "Satelit") { sat = !sat }
                     MapBtn("Lihat Rute") { cmd = MapCmd(cmd.id + 1, false) }
                     MapBtn("Zoom Tujuan") { cmd = MapCmd(cmd.id + 1, true) }
+                    MapBtn(if (compassEnabled) "Utara" else "Ikuti HP") {
+                        compassEnabled = !compassEnabled
+                    }
+                    if (compassEnabled && heading == null) {
+                        MapBtn("Sensor tidak tersedia") {
+                            compassEnabled = false
+                        }
+                    }
                 }
             }
 
@@ -504,9 +518,61 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
 }
 
 @Composable
+private fun rememberCompassHeading(enabled: Boolean): State<Float?> {
+    val ctx = LocalContext.current
+    val manager = remember {
+        ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    }
+    val heading = remember { mutableStateOf<Float?>(null) }
+
+    DisposableEffect(enabled) {
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val matrix = FloatArray(9)
+                val orientation = FloatArray(3)
+
+                SensorManager.getRotationMatrixFromVector(matrix, event.values)
+                SensorManager.getOrientation(matrix, orientation)
+
+                val azimuth = (
+                    Math.toDegrees(orientation[0].toDouble()).toFloat() + 360f
+                ) % 360f
+
+                val previous = heading.value
+                if (previous == null) {
+                    heading.value = azimuth
+                } else {
+                    val delta = (azimuth - previous + 540f) % 360f - 180f
+                    heading.value = (previous + delta * 0.20f + 360f) % 360f
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+
+        heading.value = null
+
+        if (enabled && sensor != null) {
+            manager.registerListener(
+                listener, sensor, SensorManager.SENSOR_DELAY_UI
+            )
+        }
+
+        onDispose {
+            manager.unregisterListener(listener)
+        }
+    }
+
+    return heading
+}
+
+@Composable
 fun MapBox(
     lat: Double, lng: Double, me: Location?, route: RouteInfo?,
-    straight: Boolean, sat: Boolean, cmd: MapCmd, modifier: Modifier
+    straight: Boolean, sat: Boolean, cmd: MapCmd,
+    compassEnabled: Boolean, heading: Float?, modifier: Modifier
 ) {
     val ctx = LocalContext.current
     val map = remember {
@@ -520,6 +586,9 @@ fun MapBox(
     val lastCmd = remember { intArrayOf(0) }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
     AndroidView({ map }, modifier) { m ->
+        m.setMapOrientation(
+            if (compassEnabled && heading != null) -heading else 0f
+        )
         m.applyStyle(sat)
         val dest = GeoPoint(lat, lng)
         val mine = me?.let { GeoPoint(it.latitude, it.longitude) }
