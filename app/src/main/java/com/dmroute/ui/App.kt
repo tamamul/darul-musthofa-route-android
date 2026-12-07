@@ -59,6 +59,10 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import android.graphics.DashPathEffect
 import java.util.Locale
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.ScaleBarOverlay
 
 @Composable
 fun App(vm: MainViewModel = viewModel()) {
@@ -256,6 +260,28 @@ fun openNav(ctx: Context, lat: Double, lng: Double) {
     }
 }
 
+data class MapCmd(val id: Int, val dest: Boolean)
+
+@Composable
+fun MapBtn(t: String, onClick: () -> Unit) {
+    Button(
+        onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Green),
+        elevation = ButtonDefaults.buttonElevation(4.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+    ) { Text(t, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+fun dotIcon(ctx: Context): Drawable {
+    val d = ctx.resources.displayMetrics.density
+    return GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(0xFF1A73E8.toInt())
+        setStroke((3 * d).toInt(), android.graphics.Color.WHITE)
+        setSize((24 * d).toInt(), (24 * d).toInt())
+    }
+}
+
 @Composable
 fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
     val r by remember(id) { vm.recipient(id) }.collectAsState(null)
@@ -264,6 +290,8 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
     val me by rememberLiveLocation(ctx)
     var route by remember { mutableStateOf<RouteInfo?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var sat by remember { mutableStateOf(false) }
+    var cmd by remember { mutableStateOf(MapCmd(0, false)) }
     val lat = r?.latitude
     val lng = r?.longitude
     val key = me?.let { String.format(Locale.US, "%.3f,%.3f", it.latitude, it.longitude) }
@@ -284,9 +312,18 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            MapBox(x.latitude, x.longitude, me, rt, failed, Modifier.fillMaxSize())
+            MapBox(x.latitude, x.longitude, me, rt, failed, sat, cmd, Modifier.fillMaxSize())
             FilledIconButton(back, Modifier.padding(12.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
+            }
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                MapBtn(if (sat) "Peta" else "Satelit") { sat = !sat }
+                MapBtn("Lihat Rute") { cmd = MapCmd(cmd.id + 1, false) }
+                MapBtn("Zoom Tujuan") { cmd = MapCmd(cmd.id + 1, true) }
             }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -294,7 +331,12 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
             Text(villages.firstOrNull { it.id == x.villageId }?.name ?: "",
                 color = Gold, fontWeight = FontWeight.SemiBold)
             Text(x.address, fontSize = 16.sp)
-            x.note?.takeIf { it.isNotBlank() }?.let { Text("Catatan: $it", fontSize = 14.sp) }
+            x.note?.takeIf { it.isNotBlank() }?.let {
+                Surface(color = Color(0xFFFFF6D6), shape = RoundedCornerShape(10.dp)) {
+                    Text("Patokan: $it", Modifier.padding(10.dp).fillMaxWidth(),
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             Text(status, fontSize = if (rt != null) 18.sp else 14.sp,
                 fontWeight = if (rt != null) FontWeight.Bold else FontWeight.Normal,
                 color = if (rt != null) Green else Color.Gray)
@@ -313,28 +355,34 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
 @Composable
 fun MapBox(
     lat: Double, lng: Double, me: Location?, route: RouteInfo?,
-    straight: Boolean, modifier: Modifier
+    straight: Boolean, sat: Boolean, cmd: MapCmd, modifier: Modifier
 ) {
     val ctx = LocalContext.current
     val map = remember {
-        MapView(ctx).apply { setMultiTouchControls(true); setTileSource(TileSourceFactory.MAPNIK) }
+        MapView(ctx).apply {
+            setMultiTouchControls(true)
+            isTilesScaledToDpi = true   // huruf dan ikon peta ikut membesar di layar HP
+            maxZoomLevel = 20.0
+        }
     }
     val fitted = remember { arrayOf("") }
+    val lastCmd = remember { intArrayOf(0) }
     DisposableEffect(Unit) { map.onResume(); onDispose { map.onPause(); map.onDetach() } }
     AndroidView({ map }, modifier) { m ->
+        m.applyStyle(sat)
         val dest = GeoPoint(lat, lng)
         val mine = me?.let { GeoPoint(it.latitude, it.longitude) }
         m.overlays.clear()
         if (route != null) {
             m.overlays.add(Polyline().apply {
                 setPoints(route.points.map { GeoPoint(it.first, it.second) })
-                outlinePaint.color = 0xFF1B4D3E.toInt()
+                outlinePaint.color = if (sat) 0xFFFFD54F.toInt() else 0xFF1B4D3E.toInt()
                 outlinePaint.strokeWidth = 14f
             })
         } else if (mine != null && straight) {
             m.overlays.add(Polyline().apply {
                 setPoints(listOf(mine, dest))
-                outlinePaint.color = 0xFF1B4D3E.toInt()
+                outlinePaint.color = if (sat) 0xFFFFD54F.toInt() else 0xFF1B4D3E.toInt()
                 outlinePaint.strokeWidth = 10f
                 outlinePaint.pathEffect = DashPathEffect(floatArrayOf(28f, 18f), 0f)
             })
@@ -346,19 +394,27 @@ fun MapBox(
         mine?.let { p ->
             m.overlays.add(Marker(m).apply {
                 position = p; title = "Posisi Anda"
-                icon = ContextCompat.getDrawable(ctx, android.R.drawable.ic_menu_mylocation)
+                icon = dotIcon(ctx)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             })
         }
-        // atur zoom hanya saat rute/posisi pertama kali muncul, supaya tidak melawan geseran jari
+        m.overlays.add(ScaleBarOverlay(m).apply { setAlignBottom(true) })
+        m.overlays.add(CopyrightOverlay(ctx))
+
         val fk = "${route != null}-${mine != null}"
+        if (cmd.id != lastCmd[0]) {
+            lastCmd[0] = cmd.id
+            if (cmd.dest) {
+                m.controller.setZoom(19.0); m.controller.setCenter(dest); fitted[0] = fk
+            } else fitted[0] = ""
+        }
         if (fitted[0] != fk) {
             fitted[0] = fk
             val pts = route?.points?.map { GeoPoint(it.first, it.second) } ?: listOfNotNull(mine, dest)
             if (pts.size > 1) {
                 val box = BoundingBox.fromGeoPoints(pts)
                 m.post { m.zoomToBoundingBox(box, false, 120) }
-            } else { m.controller.setZoom(17.0); m.controller.setCenter(dest) }
+            } else { m.controller.setZoom(18.0); m.controller.setCenter(dest) }
         }
         m.invalidate()
     }
