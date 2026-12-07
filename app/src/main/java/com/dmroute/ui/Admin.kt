@@ -126,10 +126,11 @@ fun ColumnScope.VillagesPage(vm: MainViewModel) {
 }
 
 fun parseCoord(s: String): Pair<Double, Double>? {
-    val p = s.split(",").map { it.trim().toDoubleOrNull() }
-    val a = p.getOrNull(0)
-    val b = p.getOrNull(1)
-    return if (p.size == 2 && a != null && b != null && a in -90.0..90.0 && b in -180.0..180.0) a to b else null
+    val n = Regex("-?\\d+(?:[.,]\\d+)?").findAll(s)
+        .map { it.value.replace(',', '.').toDouble() }.toList()
+    if (n.size != 2) return null
+    val (a, b) = n
+    return if (a in -90.0..90.0 && b in -180.0..180.0) a to b else null
 }
 
 @Composable
@@ -143,6 +144,7 @@ fun RecipientForm(
     var note by remember { mutableStateOf(init?.note ?: "") }
     var vid by remember { mutableStateOf(init?.villageId ?: villages.firstOrNull()?.id ?: 0) }
     var menu by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
     val c = parseCoord(coord)
     AlertDialog(
         onDismissRequest = dismiss,
@@ -166,6 +168,9 @@ fun RecipientForm(
                     supportingText = { Text("Tekan lama di Google Maps, salin angka koordinat, tempel di sini") },
                     isError = coord.isNotBlank() && c == null)
                 OutlinedTextField(note, { note = it }, label = { Text("Catatan (opsional)") })
+                OutlinedButton({ showPicker = true }, Modifier.fillMaxWidth()) {
+    Text(if (c == null) "Pilih Lokasi di Peta" else "Ubah Lokasi di Peta")
+}
             }
         },
         confirmButton = {
@@ -180,6 +185,10 @@ fun RecipientForm(
             ) { Text("Simpan") }
         },
         dismissButton = { TextButton(dismiss) { Text("Batal") } })
+        if (showPicker) MapPickerDialog(c?.first, c?.second, { showPicker = false }) { a, b ->
+    coord = String.format(java.util.Locale.US, "%.6f, %.6f", a, b)
+    showPicker = false
+}
 }
 
 @Composable
