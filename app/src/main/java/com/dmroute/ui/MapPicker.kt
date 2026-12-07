@@ -88,13 +88,23 @@ maxZoomLevel = 20.0
                         else ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,
                                                 Manifest.permission.ACCESS_COARSE_LOCATION))
                     }, Modifier.fillMaxWidth()) { Text("Ke Lokasi Saya") }
+                    OutlinedButton(
+                        { sat = !sat },
+                        Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (sat) "Tampilan Peta" else "Tampilan Satelit")
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    	OutlinedButton({ sat = !sat }, Modifier.fillMaxWidth()) {
-    Text(if (sat) "Tampilan Peta" else "Tampilan Satelit")
-}
-                        OutlinedButton(onDismiss, Modifier.weight(1f)) { Text("Batal") }
-                        Button({ picked?.let { onPick(it.latitude, it.longitude) } },
-                            Modifier.weight(1f), enabled = picked != null) { Text("Pilih Titik Ini") }
+                        OutlinedButton(onDismiss, Modifier.weight(1f)) {
+                            Text("Batal")
+                        }
+                        Button(
+                            { picked?.let { onPick(it.latitude, it.longitude) } },
+                            Modifier.weight(1f),
+                            enabled = picked != null
+                        ) {
+                            Text("Pilih Titik Ini")
+                        }
                     }
                 }
             }

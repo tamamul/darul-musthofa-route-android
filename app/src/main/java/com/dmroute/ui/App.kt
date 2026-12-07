@@ -311,7 +311,7 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
         else -> "Menghitung rute…"
     }
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(0.58f)) {
             MapBox(x.latitude, x.longitude, me, rt, failed, sat, cmd, Modifier.fillMaxSize())
             FilledIconButton(back, Modifier.padding(12.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
@@ -326,7 +326,14 @@ fun DetailScreen(vm: MainViewModel, id: Int, back: () -> Unit) {
                 MapBtn("Zoom Tujuan") { cmd = MapCmd(cmd.id + 1, true) }
             }
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier
+                .weight(0.42f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(x.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Green)
             Text(villages.firstOrNull { it.id == x.villageId }?.name ?: "",
                 color = Gold, fontWeight = FontWeight.SemiBold)
